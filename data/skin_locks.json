@@ -1,0 +1,276 @@
+[
+{
+"type": "free",
+"skin": "Cube"
+},
+{
+"type": "free",
+"skin": "Brain"
+},
+{
+"type": "free",
+"skin": "Donut"
+},
+{
+"type": "free",
+"skin": "Watermelon"
+},
+{
+"type": "challenge",
+"metric": "days",
+"target": 1,
+"text": "Play 1 day consecutively"
+},
+{
+"type": "challenge",
+"metric": "days",
+"target": 3,
+"text": "Play 3 days consecutively"
+},
+{
+"type": "challenge",
+"metric": "days",
+"target": 7,
+"text": "Play 7 days consecutively"
+},
+{
+"type": "challenge",
+"metric": "games",
+"target": 15,
+"text": "Play 15 games"
+},
+{
+"type": "challenge",
+"metric": "games",
+"target": 30,
+"text": "Play 30 games"
+},
+{
+"type": "challenge",
+"metric": "kills",
+"target": 10,
+"text": "Kill 10 opponents"
+},
+{
+"type": "challenge",
+"metric": "kills",
+"target": 15,
+"text": "Kill 15 opponents"
+},
+{
+"type": "challenge",
+"metric": "kills",
+"target": 300,
+"text": "Kill 300 opponents"
+},
+{
+"type": "challenge",
+"metric": "chests",
+"target": 6,
+"text": "Open 6 chests"
+},
+{
+"type": "challenge",
+"metric": "chests",
+"target": 12,
+"text": "Open 12 chests"
+},
+{
+"type": "challenge",
+"metric": "chests",
+"target": 24,
+"text": "Open 24 chests"
+},
+{
+"type": "challenge",
+"metric": "orbs",
+"target": 5,
+"text": "Use 5 orbs"
+},
+{
+"type": "challenge",
+"metric": "orbs",
+"target": 50,
+"text": "Use 50 orbs"
+},
+{
+"type": "challenge",
+"metric": "orbs",
+"target": 150,
+"text": "Use 150 orbs"
+},
+{
+"type": "challenge",
+"metric": "countries",
+"target": 3,
+"text": "Complete 3 more countries"
+},
+{
+"type": "challenge",
+"metric": "countries",
+"target": 10,
+"text": "Complete 10 more countries"
+},
+{
+"type": "challenge",
+"metric": "powerups",
+"target": 30,
+"text": "Use 30 powerups"
+},
+{
+"type": "challenge",
+"metric": "powerups",
+"target": 60,
+"text": "Use 60 powerups"
+},
+{
+"type": "challenge",
+"metric": "powerups",
+"target": 120,
+"text": "Use 120 powerups"
+},
+{
+"type": "challenge",
+"metric": "revives",
+"target": 1,
+"text": "Revive 1 time"
+},
+{
+"type": "challenge",
+"metric": "revives",
+"target": 5,
+"text": "Revive 5 times"
+},
+{
+"type": "challenge",
+"metric": "revives",
+"target": 15,
+"text": "Revive 15 times"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+},
+{
+"type": "locked"
+}
+]

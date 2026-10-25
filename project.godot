@@ -1,0 +1,23 @@
+; Mirrorloop Academic Research | App: test-app1. Internal research use only.
+config_version=5
+
+[application]
+
+config/name="Paper2 Clone (research)"
+config/features=PackedStringArray("4.7")
+run/main_scene="res://view/menu.tscn"
+
+[display]
+
+window/size/viewport_width=1080
+window/size/viewport_height=2424
+window/size/window_width_override=360
+window/size/window_height_override=808
+window/stretch/mode="canvas_items"
+window/handheld/orientation=1
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true

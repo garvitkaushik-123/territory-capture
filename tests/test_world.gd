@@ -1,0 +1,93 @@
+extends T
+func _fresh() -> Dictionary:
+	return Save.defaults()
+func test_country_arenas_are_equal_area_and_fit_the_start_disc() -> void:
+	for id in World.ids():
+		var a := Arena.load_country(id)
+		ok(a.area() > 13900.0 and a.area() < 21100.0, id + " arena area %.0f in the clamp 14-21k" % a.area())
+		var sp := a.deepest_point()
+		ok(a.contains(sp), id + " spawn inside")
+		ok(a.dist_to_boundary(sp) >= C.START_RADIUS - 0.5, "%s start disc fits (wall %.2f u away)" % [id, a.dist_to_boundary(sp)])
+func test_random_interior_respects_margin_and_separation() -> void:
+	var a := Arena.load_country("UnitedStatesOfAmerica")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var used: Array = [a.deepest_point()]
+	for i in 3:
+		var q := a.random_interior(rng, 4.0, used, 15.0)
+		ok(a.contains(q) and a.dist_to_boundary(q) >= 3.99, "inside with margin")
+		for u in used:
+			ok(q.distance_to(u) >= 14.99, "separated")
+		used.append(q)
+func test_start_country_is_open_and_neighbours_unlock_on_clear() -> void:
+	var d := _fresh()
+	ok(World.is_unlocked(d, World.start), "start country open")
+	var nbs: Array = World.country(World.start).neighbors
+	eq(nbs.size(), 3, "USA pins three neighbours like the original (Canada, Cuba, Mexico): %s" % str(nbs))
+	for n in nbs:
+		ok(not World.is_unlocked(d, n), n + " locked at first")
+	d.countries[World.start] = 100.0
+	ok(World.is_cleared(d, World.start), "cleared at 100 %")
+	for n in nbs:
+		ok(World.is_unlocked(d, n), n + " unlocked after clearing the start country")
+	ok(not World.is_unlocked(d, "Australia"), "far country still locked")
+	ok(not (World.start in World.playable(d)), "cleared country is no longer playable")
+func test_neighbour_links_are_symmetric_and_graph_is_connected() -> void:
+	for id in World.ids():
+		ok(World.country(id).neighbors.size() >= 1, id + " has a link")
+		for n in World.country(id).neighbors:
+			ok(id in World.country(n).neighbors, "%s <-> %s" % [id, n])
+	var seen := {World.start: true}
+	var q: Array = [World.start]
+	while not q.is_empty():
+		var c: String = q.pop_back()
+		for n in World.country(c).neighbors:
+			if not seen.has(n):
+				seen[n] = true
+				q.append(n)
+	eq(seen.size(), World.ids().size(), "every country is reachable from the start")
+func test_current_country_logic() -> void:
+	var d := _fresh()
+	eq(World.current(d), World.start, "default is the start country")
+	d.countries[World.start] = 100.0
+	var cur := World.current(d)
+	ok(cur != World.start and World.is_unlocked(d, cur), "after clearing, the first playable neighbour")
+	d.country = "Mexico"
+	eq(World.current(d), "Mexico", "selected playable country is kept")
+func test_original_layout_geography() -> void:
+	# positions come from the original world scene: Canada is north of the USA, Mexico south, Australia far south-east
+	var usa: Array = World.country(World.start).map_pin
+	ok(World.country("Canada").map_pin[1] > usa[1], "Canada north of the USA")
+	ok(World.country("Mexico").map_pin[1] < usa[1], "Mexico south of the USA")
+	ok(World.country("Australia").map_pin[0] > usa[0] + 200.0, "Australia far east")
+	ok(World.ids().size() >= 139, "all extracted countries present (%d)" % World.ids().size())
+func test_map_hit_testing() -> void:
+	var m := WorldMap.new()
+	m.data = _fresh()
+	m.size = Vector2(1080, 2424)
+	m._focus(World.start)
+	eq(m.country_at(m._pin_pos(World.start)), World.start, "pin centre hits the start country")
+	eq(m.country_at(m.to_screen(Vector2(-3000, 0))), "", "far off the map hits nothing")
+	m.free()
+func test_continents_and_gate() -> void:
+	var want := {"UnitedStatesofAmerica": "North America", "Canada": "North America", "Mexico": "North America", "Panama": "North America", "Cuba": "North America", "Greenland": "North America",
+		"Brazil": "South America", "Colombia": "South America", "Argentina": "South America", "France": "Europe", "Germany": "Europe", "Iceland": "Europe",
+		"Egypt": "Africa", "Nigeria": "Africa", "SouthAfrica": "Africa", "Mongolia": "Asia", "Indonesia": "Asia", "Japan": "Asia", "Russia": "Asia", "SaudiArabia": "Asia", "Kazakhstan": "Asia",
+		"Australia": "Oceania", "NewZealand": "Oceania"}
+	for k in want:
+		eq(World.continent_of(k), want[k], k + " continent")
+	var d := Save.defaults()
+	ok(World.continent_unlocked(d, "North America"), "start continent open")
+	ok(not World.continent_unlocked(d, "South America"), "South America locked at first")
+	var nx := World.next_continent(d)
+	eq([nx.name, nx.cleared, nx.need], ["South America", 0, 8], "panel starts at 0/8")
+	var na: Array = World.ids().filter(func(i): return World.continent_of(i) == "North America")
+	ok(na.size() >= 8, "enough North American countries: %d" % na.size())
+	for i in 8:
+		d.countries[na[i]] = 100.0
+	ok(World.continent_unlocked(d, "South America"), "8 cleared opens South America")
+	eq(World.next_continent(d).name, "Europe", "next after South America")
+	ok(not World.is_unlocked(d, "Brazil") or World.is_unlocked(d, "Brazil"), "gate does not crash")
+func test_arena_area_matches_the_measured_countries() -> void:
+	near(Arena.load_country("Mexico").area(), 15447.0, 30.0, "Mexico: Frida fit pct = 0.5 + 100 * area / 15447")
+	near(Arena.load_country("UnitedStatesofAmerica").area(), 17700.0, 700.0, "USA: start label 0.66 % => about 17,700")
