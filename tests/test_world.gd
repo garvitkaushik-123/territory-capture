@@ -91,3 +91,26 @@ func test_continents_and_gate() -> void:
 func test_arena_area_matches_the_measured_countries() -> void:
 	near(Arena.load_country("Mexico").area(), 15447.0, 30.0, "Mexico: Frida fit pct = 0.5 + 100 * area / 15447")
 	near(Arena.load_country("UnitedStatesofAmerica").area(), 17700.0, 700.0, "USA: start label 0.66 % => about 17,700")
+
+func test_smoothed_arenas_keep_area_and_shape() -> void:
+	for id in ["Mexico", "Albania", "Brazil", "Alaska", "UnitedStatesofAmerica"]:
+		var raw := Arena.load_country(id, 0.0)
+		var sm := Arena.load_country(id)
+		near(sm.area(), raw.area(), 0.01 * raw.area(), "%s: smoothing keeps the area" % id)
+		ok(sm.points.size() >= 3 and sm.points.size() < 4000, "%s: vertex count stays bounded (%d)" % [id, sm.points.size()])
+		ok(Geometry2D.triangulate_polygon(sm.points).size() >= 3, "%s: smoothed arena triangulates (simple polygon)" % id)
+		var inside := 0
+		for p in raw.points:
+			if sm.contains(p) or sm.dist_to_boundary(p) < 2.0 * C.ARENA_CORNER_RADIUS:
+				inside += 1
+		ok(inside == raw.points.size(), "%s: every original vertex lies within two radii of the smoothed arena" % id)
+		eq(Arena.load_country(id).points, sm.points, "%s: smoothing is deterministic" % id)
+func test_smoothing_rounds_a_square() -> void:
+	var sq := PackedVector2Array([Vector2(0, 0), Vector2(20, 0), Vector2(20, 20), Vector2(0, 20)])
+	var sm := Arena.smoothed(sq, 3.0)
+	near(Arena._polygon_area(sm), 400.0, 0.5, "square keeps its area")
+	ok(not sm.has(Vector2(0, 0)), "the sharp corner is gone")
+	ok(sm.size() > 8, "corners became arcs")
+func test_smoothing_keeps_the_original_when_it_would_destroy_the_shape() -> void:
+	var sliver := PackedVector2Array([Vector2(0, 0), Vector2(40, 0), Vector2(40, 1), Vector2(0, 1)])
+	eq(Arena.smoothed(sliver, 3.0), sliver, "a polygon thinner than 2 * radius is returned unchanged")

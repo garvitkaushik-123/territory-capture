@@ -33,3 +33,5 @@ const REVIVE_ENABLED := true           # death offers a revive: respawn inside o
 const FULL_COVERAGE := 0.999            # match ends when the human covers the whole arena (Player.FullZoneThreshold 99.9 %)
 const PERCENT_BASE := 15447.0           # arena area the HUD % is relative to (Frida: 5 killer zones fit pct = 0.5 + 100 * area / 15447 exactly, Mexico arena)
 const PERCENT_OFFSET := 0.5             # constant added to the percent of any player holding land (start disc 28.27 u2 -> 0.683 %)
+const ARENA_CORNER_RADIUS := 2.0        # country arena corner rounding radius in units (0 = sharp, as in the source data); ~120 px at 60 px/u
+const ARENA_SMOOTH_MAX_AREA_CHANGE := 0.03   # smoothing that changes the arena area more than this is rejected (thin features would vanish)
