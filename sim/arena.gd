@@ -147,3 +147,57 @@ func closest_point(p: Vector2) -> Vector2:
 
 func dist_to_boundary(p: Vector2) -> float:
 	return closest_point(p).distance_to(p)
+
+# Distance to the boundary, exact up to NEAR_CAP and NEAR_CAP beyond that. Same answer as minf(dist_to_boundary(p), NEAR_CAP) but
+# only looks at the few edges near p (uniform grid built on first use), so per-tick checks stay cheap on outlines with thousands
+# of edges. Use dist_to_boundary() when the real distance is needed (spawn search, deepest point).
+const NEAR_CAP := 4.0
+const _CELL := 2.0
+var _grid_lo := Vector2.ZERO
+var _grid_w := 0
+var _grid_h := 0
+var _cells: Array = []        # per cell: Array[int] of the edges whose bounding box, grown by NEAR_CAP, covers the cell
+
+func near_dist(p: Vector2) -> float:
+	if _cells.is_empty():
+		_build_grid()
+	var gx := int(floor((p.x - _grid_lo.x) / _CELL))
+	var gy := int(floor((p.y - _grid_lo.y) / _CELL))
+	if gx < 0 or gy < 0 or gx >= _grid_w or gy >= _grid_h:
+		return NEAR_CAP
+	var edges = _cells[gy * _grid_w + gx]
+	if edges == null:
+		return NEAR_CAP
+	var n := points.size()
+	var best := NEAR_CAP
+	for i in edges:
+		best = minf(best, Geometry2D.get_closest_point_to_segment(p, points[i], points[(i + 1) % n]).distance_to(p))
+	return best
+
+func _build_grid() -> void:
+	var lo := points[0]
+	var hi := points[0]
+	for p in points:
+		lo = lo.min(p)
+		hi = hi.max(p)
+	_grid_lo = lo - Vector2.ONE * NEAR_CAP        # anything outside the grid is at least NEAR_CAP from the outline
+	_grid_w = int(ceil((hi.x + NEAR_CAP - _grid_lo.x) / _CELL)) + 1
+	_grid_h = int(ceil((hi.y + NEAR_CAP - _grid_lo.y) / _CELL)) + 1
+	_cells = []
+	_cells.resize(_grid_w * _grid_h)
+	var n := points.size()
+	for i in n:
+		var a := points[i]
+		var b := points[(i + 1) % n]
+		var e0 := a.min(b) - Vector2.ONE * NEAR_CAP
+		var e1 := a.max(b) + Vector2.ONE * NEAR_CAP
+		var x0 := clampi(int(floor((e0.x - _grid_lo.x) / _CELL)), 0, _grid_w - 1)
+		var x1 := clampi(int(floor((e1.x - _grid_lo.x) / _CELL)), 0, _grid_w - 1)
+		var y0 := clampi(int(floor((e0.y - _grid_lo.y) / _CELL)), 0, _grid_h - 1)
+		var y1 := clampi(int(floor((e1.y - _grid_lo.y) / _CELL)), 0, _grid_h - 1)
+		for gy in range(y0, y1 + 1):
+			for gx in range(x0, x1 + 1):
+				var k := gy * _grid_w + gx
+				if _cells[k] == null:
+					_cells[k] = []
+				_cells[k].append(i)

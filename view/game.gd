@@ -29,7 +29,8 @@ var _start_t := 0.0
 var _t := 0.0                # seconds since start, drives the water and speed-line animation
 var _caps: Array = []        # capture animations: {poly: PackedVector2Array (world), c: Vector2 (screen-independent world centre), r: float, t0: float}
 var bot_skin := {}          # bot player id -> skin name (own zone texture and head)
-var _bands: Array = []      # [offset polygons in world units, colour] outside the arena, outermost first
+var _bands: Array = []      # [mesh in world units, colour] outside the arena, outermost first (triangulated once, not every frame)
+var _arena_mesh: ArrayMesh
 var force_end := ""        # dev: --end-demo / --revive-demo kill the player at tick 60 for screenshots
 
 func _ready() -> void:
@@ -207,7 +208,23 @@ func _make_bands() -> void:
 		var polys := Geometry2D.offset_polygon(sim.arena.points, b[0], Geometry2D.JOIN_ROUND)
 		for q in polys:
 			if not Geometry2D.is_polygon_clockwise(q):
-				_bands.append([q, b[1]])
+				var m := _mesh(q)
+				if m != null:
+					_bands.append([m, b[1]])
+	_arena_mesh = _mesh(sim.arena.points)
+
+# a filled polygon as a mesh, so it is triangulated once instead of on every draw_colored_polygon call
+static func _mesh(poly: PackedVector2Array) -> ArrayMesh:
+	var idx := Geometry2D.triangulate_polygon(poly)
+	if idx.size() < 3:
+		return null
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = poly
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
 
 # colour of a player: pink for the human, the average zone-texture colour of the bot's skin
 func pcolor(pid: int) -> Color:
@@ -333,9 +350,11 @@ func _draw() -> void:
 		_make_bands()
 	draw_rect(Rect2(-4000, -4000, 8000, 8000), SEA)
 	_water()
+	var w2s_xf := Transform2D(Vector2(S, 0), Vector2(0, -S), Vector2.ZERO)        # world (y up, units) -> canvas (y down, px)
 	for bd in _bands:
-		draw_colored_polygon(_poly(bd[0]), bd[1])
-	draw_colored_polygon(_poly(sim.arena.points), MINT)
+		draw_mesh(bd[0], null, w2s_xf, bd[1])
+	if _arena_mesh != null:
+		draw_mesh(_arena_mesh, null, w2s_xf, MINT)
 	for p in sim.players:
 		var ci: int = p.id % ZONE_COLORS.size()
 		var zt := _tex_zone(p)

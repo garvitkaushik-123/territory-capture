@@ -142,7 +142,7 @@ func _boundary_point(p: Player) -> Vector2:
 	return cand[rng.randi() % mini(cand.size(), 6)]
 
 func _inside_arena(sim: Sim, pt: Vector2) -> bool:
-	return sim.arena == null or (sim.arena.contains(pt) and sim.arena.dist_to_boundary(pt) >= WALL_CLEARANCE)
+	return sim.arena == null or (sim.arena.contains(pt) and sim.arena.near_dist(pt) >= WALL_CLEARANCE)
 
 # nearest point on another player's trail within CHASE_RANGE (bot must be safe inside its zone); null if none
 func pick_chase(sim: Sim, p: Player):
@@ -163,7 +163,7 @@ func is_safe(sim: Sim, p: Player, ang: float) -> bool:
 	var dir := Vector2.from_angle(ang)
 	for k in [1.0, 2.0, LOOK]:
 		var pr: Vector2 = p.pos + dir * k
-		if sim.arena != null and (not sim.arena.contains(pr) or sim.arena.dist_to_boundary(pr) < WALL_CLEARANCE * 0.6):
+		if sim.arena != null and (not sim.arena.contains(pr) or sim.arena.near_dist(pr) < WALL_CLEARANCE * 0.6):
 			return false
 		# touching someone else's trail kills THEM; bots only do that on purpose (chasing), otherwise they keep clear of other trails
 		if not chasing:
