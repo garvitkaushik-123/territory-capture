@@ -23,6 +23,6 @@ asset import → `tests/run_tests.gd` (a failing test stops the build) → expor
 Keep the release keystore backed up outside GitHub; losing it means installed users cannot update.
 
 ## Maintenance
-When `GODOT_VERSION` changes, check Godot's "Exporting for Android" page and update `ANDROID_PLATFORM`,
-`ANDROID_BUILD_TOOLS`, `ANDROID_NDK`, `ANDROID_CMAKE` at the top of the workflow, and the
+When `GODOT_VERSION` changes, check Godot's "Exporting for Android" page and update `ANDROID_PLATFORM`
+and `ANDROID_BUILD_TOOLS` at the top of the workflow, and the
 `editor_settings-<version>.tres` file name in the "Point Godot at the Android SDK" step.
