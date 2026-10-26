@@ -1,7 +1,6 @@
 # Renders a Sim: player-centred camera (60 px/unit), arena, zones, trails, players. Steering via mouse/touch swipe.
 extends Node2D
 const S := C.PX_PER_UNIT
-const BOT_COUNT := 18               # original matches hold 19 players (Frida: ids 1 + 18)
 const MINT := Color("e8fff4")
 const SEA := Color("50f0eb")
 const ZONE_COLORS := [Color("ff9fc4"), Color("8fd96b"), Color("6fb8ff"), Color("ffd35c"), Color("c08bff")]
@@ -81,7 +80,8 @@ func _new_match() -> void:
 	var spawn := sim.arena.random_interior(rng, 6.0, [], 0.0)     # the human appears at a random point (original: anywhere, ~8-30 u from the nearest bot)
 	sim.add_player(spawn)                        # human
 	_skin_rng.seed = seed + 99
-	Population.setup(sim, rng, seed, BOT_COUNT)
+	Population.setup(sim, rng, seed, C.BOT_START_COUNT)
+	sim.enable_bot_respawn(C.BOT_MIN_ALIVE, seed + 7)         # replacements keep the match busy to the end
 	# spawn pop: the start disc appears with the same flash and ring as a capture (original start sequence, no countdown)
 	for zp in sim.players[0].zone.polys:
 		var sc := Vector2.ZERO
@@ -308,6 +308,24 @@ func _visible(pp: PackedVector2Array) -> bool:
 	var half := Vector2(540, 1212) / maxf(cam.zoom.x, 0.1) * 1.3
 	return Rect2(lo, hi - lo).intersects(Rect2(cam.position - half, half * 2.0))
 
+# rounded outlines of the drawn zone polygons, cached by polygon content so the offsets only run when a zone changes
+var _round_cache := {}      # polygon hash -> [source polygon, rounded polygons, last frame used]
+func _rounded(poly: PackedVector2Array) -> Array:
+	if C.ZONE_CORNER_RADIUS <= 0.0:
+		return [poly]
+	var h := poly.hash()
+	var e = _round_cache.get(h)
+	if e == null or e[0] != poly:
+		e = [poly, Rounding.close_corners(poly, C.ZONE_CORNER_RADIUS), 0]
+		_round_cache[h] = e
+	e[2] = Engine.get_process_frames()
+	if _round_cache.size() > 256:
+		var now := Engine.get_process_frames()
+		for k in _round_cache.keys():
+			if now - _round_cache[k][2] > 300:
+				_round_cache.erase(k)
+	return e[1]
+
 func _draw() -> void:
 	if sim == null:
 		return
@@ -321,21 +339,22 @@ func _draw() -> void:
 	for p in sim.players:
 		var ci: int = p.id % ZONE_COLORS.size()
 		var zt := _tex_zone(p)
-		for poly in p.zone.polys:
-			var pp := _poly(poly)
-			if not _visible(pp):
+		for poly0 in p.zone.polys:
+			if not _visible(_poly(poly0)):
 				continue
-			var side := PackedVector2Array()
-			for v in pp:
-				side.append(v + Vector2(0, 14))
-			draw_colored_polygon(side, pcolor(p.id).darkened(0.38))
-			var uv := PackedVector2Array()
-			for v in pp:
-				uv.append(v / 512.0)          # 1 texture px = 1 viewport px (golden sprinkle size)
-			draw_colored_polygon(pp, Color.WHITE if zt != null else pcolor(p.id), uv, zt)
-			var ring := pp.duplicate()
-			ring.append(pp[0])
-			draw_polyline(ring, Color(1, 1, 1, 0.35), 3.0)
+			for poly in _rounded(poly0):
+				var pp := _poly(poly)
+				var side := PackedVector2Array()
+				for v in pp:
+					side.append(v + Vector2(0, 14))
+				draw_colored_polygon(side, pcolor(p.id).darkened(0.38))
+				var uv := PackedVector2Array()
+				for v in pp:
+					uv.append(v / 512.0)          # 1 texture px = 1 viewport px (golden sprinkle size)
+				draw_colored_polygon(pp, Color.WHITE if zt != null else pcolor(p.id), uv, zt)
+				var ring := pp.duplicate()
+				ring.append(pp[0])
+				draw_polyline(ring, Color(1, 1, 1, 0.35), 3.0)
 	_capture_cover()
 	for p in sim.players:
 		if p.trail.size() >= 1:
