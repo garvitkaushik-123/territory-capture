@@ -34,4 +34,7 @@ const FULL_COVERAGE := 0.999            # match ends when the human covers the w
 const PERCENT_BASE := 15447.0           # arena area the HUD % is relative to (Frida: 5 killer zones fit pct = 0.5 + 100 * area / 15447 exactly, Mexico arena)
 const PERCENT_OFFSET := 0.5             # constant added to the percent of any player holding land (start disc 28.27 u2 -> 0.683 %)
 const ARENA_CORNER_RADIUS := 2.0        # country arena corner rounding radius in units (0 = sharp, as in the source data); ~120 px at 60 px/u
-const ARENA_SMOOTH_MAX_AREA_CHANGE := 0.03   # smoothing that changes the arena area more than this is rejected (thin features would vanish)
+const ARENA_SMOOTH_MAX_AREA_CHANGE := 0.03   # safety net: smoothing that changes the arena area more than this is rejected
+const ARENA_CORNER_STEP_DEG := 30.0     # max turning angle per segment along a rounded corner
+const ARENA_CORNER_MIN_TURN_DEG := 6.0  # vertices turning less than this are already straight enough and are kept
+const ARENA_CORNER_MIN_FILLET := 0.3    # fillets shorter than this (units, ~18 px) are a single bevel instead of an arc; keeps the vertex count down on dense outlines

@@ -19,52 +19,52 @@ static func load_country(id: String, corner_radius: float = C.ARENA_CORNER_RADIU
 		a.points = smoothed(a.points, corner_radius)
 	return a
 
-# Rounds every corner of a polygon (Paper.io 2 look): morphological open (rounds convex corners) then close (rounds
-# concave ones) with round joins, one Chaikin pass to soften the arc facets, then a uniform rescale about the centroid
-# so the area (and so the HUD percent) is unchanged. Falls back to the input when smoothing would change the shape
-# too much (features thinner than 2 * radius vanish) or fails.
+# Rounds every corner of a polygon (Paper.io 2 look). Each vertex is replaced by a quadratic Bezier fillet that starts
+# and ends `radius` along the adjoining edges, or at the edge midpoints when an edge is shorter than 2 * radius, so
+# nothing is ever deleted (thin peninsulas keep their length, only their tips soften) and neighbouring fillets never
+# overlap. Vertices that are already almost straight are kept as they are. A uniform rescale about the centroid then
+# restores the area, so the HUD percent is unchanged. Falls back to the input when the result is not usable.
 static func smoothed(pts: PackedVector2Array, radius: float) -> PackedVector2Array:
-	var a0 := _polygon_area(pts)
-	var q := _offset_outer(pts, -radius)
-	q = _offset_outer(q, radius)
-	q = _offset_outer(q, radius)
-	q = _offset_outer(q, -radius)
-	if q.size() < 3:
-		push_warning("Arena.smoothed: radius %.2f collapsed the polygon, keeping the original" % radius)
+	var ring := PackedVector2Array()
+	for p in pts:
+		if ring.is_empty() or p.distance_to(ring[ring.size() - 1]) > 1e-4:
+			ring.append(p)
+	if ring.size() > 1 and ring[0].distance_to(ring[ring.size() - 1]) <= 1e-4:
+		ring.remove_at(ring.size() - 1)
+	var n := ring.size()
+	if n < 3:
 		return pts
-	q = _chaikin(q)
+	var step := deg_to_rad(C.ARENA_CORNER_STEP_DEG)
+	var q := PackedVector2Array()
+	for i in n:
+		var v := ring[i]
+		var prev := ring[(i + n - 1) % n]
+		var next := ring[(i + 1) % n]
+		var len_in := v.distance_to(prev)
+		var len_out := v.distance_to(next)
+		var d_in := (v - prev) / len_in
+		var d_out := (next - v) / len_out
+		var turn := absf(d_in.angle_to(d_out))
+		if turn < deg_to_rad(C.ARENA_CORNER_MIN_TURN_DEG):
+			q.append(v)
+			continue
+		var t := minf(radius, minf(len_in, len_out) * 0.5)
+		var a := v - d_in * t
+		var b := v + d_out * t
+		var seg := 1 if t < C.ARENA_CORNER_MIN_FILLET else clampi(ceili(turn / step), 1, 12)    # a sub-pixel fillet needs no arc
+		for k in seg + 1:
+			var s := float(k) / seg
+			q.append(a * ((1.0 - s) * (1.0 - s)) + v * (2.0 * s * (1.0 - s)) + b * (s * s))
+	var a0 := _polygon_area(ring)
 	var a1 := _polygon_area(q)
-	if absf(a1 / a0 - 1.0) > C.ARENA_SMOOTH_MAX_AREA_CHANGE:
-		push_warning("Arena.smoothed: radius %.2f changed the area by %.1f %%, keeping the original" % [radius, (a1 / a0 - 1.0) * 100.0])
+	if a1 <= 0.0 or absf(a1 / a0 - 1.0) > C.ARENA_SMOOTH_MAX_AREA_CHANGE:
+		push_warning("Arena.smoothed: radius %.2f gave area change %.1f %%, keeping the original" % [radius, (a1 / a0 - 1.0) * 100.0])
 		return pts
 	var c := _centroid(q)
 	var k := sqrt(a0 / a1)
 	for i in q.size():
 		q[i] = c + (q[i] - c) * k
 	return q
-
-# offsets by delta (round joins) and returns the largest outer ring (empty when nothing is left)
-static func _offset_outer(pts: PackedVector2Array, delta: float) -> PackedVector2Array:
-	var best := PackedVector2Array()
-	var ba := 0.0
-	for r in Geometry2D.offset_polygon(pts, delta, Geometry2D.JOIN_ROUND):
-		if Geometry2D.is_polygon_clockwise(r):
-			continue
-		var ra := _polygon_area(r)
-		if ra > ba:
-			ba = ra
-			best = r
-	return best
-
-# one round of corner cutting on a closed ring
-static func _chaikin(pts: PackedVector2Array) -> PackedVector2Array:
-	var o := PackedVector2Array()
-	for i in pts.size():
-		var a := pts[i]
-		var b := pts[(i + 1) % pts.size()]
-		o.append(a.lerp(b, 0.25))
-		o.append(a.lerp(b, 0.75))
-	return o
 
 static func _polygon_area(pts: PackedVector2Array) -> float:
 	var s := 0.0
