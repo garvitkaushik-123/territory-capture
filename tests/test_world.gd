@@ -136,3 +136,21 @@ func test_closing_rounds_a_concave_corner_and_keeps_thin_strips() -> void:
 	near(Arena._polygon_area(rs[0]), 10.8, 0.1, "a thin strip keeps its area")
 	eq(Rounding.close_corners(l_shape, 1.0), r, "closing is deterministic")
 	eq(Rounding.close_corners(l_shape, 0.0), [l_shape], "radius 0 is a no-op")
+
+func test_near_dist_matches_the_exact_distance_up_to_the_cap() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for id in ["Mexico", "Albania", "Brazil", "Alaska"]:
+		var a := Arena.load_country(id)
+		var lo := a.points[0]
+		var hi := a.points[0]
+		for p in a.points:
+			lo = lo.min(p)
+			hi = hi.max(p)
+		var bad := 0
+		for i in 400:
+			var q := Vector2(rng.randf_range(lo.x - 6.0, hi.x + 6.0), rng.randf_range(lo.y - 6.0, hi.y + 6.0))
+			if absf(a.near_dist(q) - minf(a.dist_to_boundary(q), Arena.NEAR_CAP)) > 1e-4:
+				bad += 1
+		eq(bad, 0, "%s: near_dist == min(dist_to_boundary, cap) at 400 random points" % id)
+

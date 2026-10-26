@@ -19,4 +19,4 @@ static func step(p: Player, arena: Arena) -> void:
 		var inward := (p.pos - c)
 		np = c + (inward.normalized() * C.EDGE_EPS if inward.length_squared() > 1e-12 else Vector2.ZERO)
 	p.pos = np
-	p.at_edge = arena != null and arena.dist_to_boundary(np) <= C.AT_EDGE
+	p.at_edge = arena != null and arena.near_dist(np) <= C.AT_EDGE

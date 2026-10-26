@@ -32,7 +32,11 @@ func test_start_of_match_cost() -> void:
 		for i in 200:
 			raw.dist_to_boundary(Vector2(i * 0.05, 0.3))
 		var t_dist_raw := (_ms() - t) / 200.0
-		note("%s: arena verts raw %d smoothed %d | load %.1f ms | triangulate raw %.2f smoothed %.2f ms | dist_to_boundary per call raw %.3f smoothed %.3f ms" % [id, raw.points.size(), sm.points.size(), t_load, t_tri_raw, t_tri_sm, t_dist_raw, t_dist_sm])
+		t = _ms()
+		for i in 200:
+			sm.near_dist(Vector2(i * 0.05, 0.3))
+		var t_near_sm := (_ms() - t) / 200.0
+		note("%s: arena verts raw %d smoothed %d | load %.1f ms | triangulate raw %.2f smoothed %.2f ms | dist_to_boundary per call raw %.3f smoothed %.3f ms | near_dist smoothed %.3f ms" % [id, raw.points.size(), sm.points.size(), t_load, t_tri_raw, t_tri_sm, t_dist_raw, t_dist_sm, t_near_sm])
 		for corner in [0.0, C.ARENA_CORNER_RADIUS]:
 			for bots in [18, C.BOT_START_COUNT]:
 				t = _ms()
