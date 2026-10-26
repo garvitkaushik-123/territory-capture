@@ -1,7 +1,6 @@
 # Renders a Sim: player-centred camera (60 px/unit), arena, zones, trails, players. Steering via mouse/touch swipe.
 extends Node2D
 const S := C.PX_PER_UNIT
-const BOT_COUNT := 18               # original matches hold 19 players (Frida: ids 1 + 18)
 const MINT := Color("e8fff4")
 const SEA := Color("50f0eb")
 const ZONE_COLORS := [Color("ff9fc4"), Color("8fd96b"), Color("6fb8ff"), Color("ffd35c"), Color("c08bff")]
@@ -81,7 +80,8 @@ func _new_match() -> void:
 	var spawn := sim.arena.random_interior(rng, 6.0, [], 0.0)     # the human appears at a random point (original: anywhere, ~8-30 u from the nearest bot)
 	sim.add_player(spawn)                        # human
 	_skin_rng.seed = seed + 99
-	Population.setup(sim, rng, seed, BOT_COUNT)
+	Population.setup(sim, rng, seed, C.BOT_START_COUNT)
+	sim.enable_bot_respawn(C.BOT_MIN_ALIVE, seed + 7)         # replacements keep the match busy to the end
 	# spawn pop: the start disc appears with the same flash and ring as a capture (original start sequence, no countdown)
 	for zp in sim.players[0].zone.polys:
 		var sc := Vector2.ZERO

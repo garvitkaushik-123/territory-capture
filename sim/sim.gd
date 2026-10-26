@@ -16,6 +16,9 @@ var events: Array = []              # {tick, type, pid, ...} for the view/tests
 var input_log: Array = []           # [tick, player_id, angle] in the order applied
 var spawn_queue: Array = []         # [{tick, pos, seed, polys}]: bots that appear later (original: bots pop in ~0.07 s apart, then everyone starts)
 var go_tick := 0                    # bots do not think before this tick
+var min_bots_alive := 0             # >0: queue a replacement bot whenever fewer than this many are alive (off by default, the game enables it)
+var _respawn_rng := RandomNumberGenerator.new()
+var _respawn_ready_tick := 0
 var _pending := {}                  # tick -> Array of [player_id, angle]
 
 func add_player(pos: Vector2, heading := 0.0) -> Player:
@@ -35,6 +38,44 @@ func add_bot(pos: Vector2, seed_value: int) -> Player:
 	bots.append(Bot.new(p.id, seed_value))
 	return p
 
+# keeps at least `min_alive` bots in the match: dead ones are replaced by fresh start-disc bots through spawn_queue
+func enable_bot_respawn(min_alive: int, seed_value: int) -> void:
+	min_bots_alive = min_alive
+	_respawn_rng.seed = seed_value
+
+func _maintain_bots() -> void:
+	if min_bots_alive <= 0 or arena == null or tick < go_tick or tick < _respawn_ready_tick:
+		return
+	var alive := 0
+	for b in bots:
+		if players[b.pid].alive:
+			alive += 1
+	if alive + spawn_queue.size() >= min_bots_alive:
+		return
+	_respawn_ready_tick = tick + C.BOT_RESPAWN_CHECK_TICKS
+	var q = _free_spawn_point()
+	if q != null:
+		spawn_queue.append({"tick": tick + C.BOT_RESPAWN_DELAY_TICKS, "pos": q, "seed": _respawn_rng.randi(), "polys": []})
+
+# an interior point away from every living player and pending spawn, and clear of every zone (null if none found this time)
+func _free_spawn_point() -> Variant:
+	var avoid: Array = []
+	for p in players:
+		if p.alive:
+			avoid.append(p.pos)
+	for e in spawn_queue:
+		avoid.append(e.pos)
+	for attempt in 8:
+		var q := arena.random_interior(_respawn_rng, 4.0, avoid, 9.0)
+		var free := true
+		for p in players:
+			if p.alive and _dist_to_zone(q, p.zone) < C.START_RADIUS + 1.0:
+				free = false
+				break
+		if free:
+			return q
+	return null
+
 # angle in world radians (y up); applied at the start of step number `at_tick`
 func queue_input(pid: int, at_tick: int, angle: float, mult := 1.0) -> void:
 	if not _pending.has(at_tick):
@@ -44,6 +85,7 @@ func queue_input(pid: int, at_tick: int, angle: float, mult := 1.0) -> void:
 func step() -> void:
 	if match_over or awaiting_revive:
 		return
+	_maintain_bots()
 	while not spawn_queue.is_empty() and spawn_queue[0].tick <= tick:
 		var e: Dictionary = spawn_queue.pop_front()
 		var sp := add_bot(e.pos, e.seed)
