@@ -330,7 +330,7 @@ var _round_cache := {}      # polygon hash -> [source polygon, rounded polygons,
 func _rounded(poly: PackedVector2Array) -> Array:
 	if C.ZONE_CORNER_RADIUS <= 0.0:
 		return [poly]
-	var h := poly.hash()
+	var h := hash(poly)
 	var e = _round_cache.get(h)
 	if e == null or e[0] != poly:
 		e = [poly, Rounding.close_corners(poly, C.ZONE_CORNER_RADIUS), 0]

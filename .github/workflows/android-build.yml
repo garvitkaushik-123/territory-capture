@@ -76,6 +76,18 @@ jobs:
         timeout-minutes: 10
         run: godot --headless -s tests/run_tests.gd
 
+      - name: Smoke test - start a match
+        # Runs the real game scene headless for a few hundred frames (menu -> match code path, sim + _draw) and fails on any
+        # script error. The unit tests never load view/, so this is what catches a broken game scene before it ships.
+        timeout-minutes: 5
+        run: |
+          godot --headless --path . res://view/main.tscn --quit-after 300 > smoke.log 2>&1 || { cat smoke.log; echo "::error::game scene exited with an error"; exit 1; }
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Nonexistent function|Invalid call|Invalid access" smoke.log; then
+            echo "::error::script errors while running the game scene"
+            exit 1
+          fi
+          echo "smoke test passed: $(wc -l < smoke.log) log lines, no script errors"
+
       - name: Point Godot at the Android SDK / JDK
         run: |
           mkdir -p ~/.config/godot
