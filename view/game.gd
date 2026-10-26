@@ -308,6 +308,24 @@ func _visible(pp: PackedVector2Array) -> bool:
 	var half := Vector2(540, 1212) / maxf(cam.zoom.x, 0.1) * 1.3
 	return Rect2(lo, hi - lo).intersects(Rect2(cam.position - half, half * 2.0))
 
+# rounded outlines of the drawn zone polygons, cached by polygon content so the offsets only run when a zone changes
+var _round_cache := {}      # polygon hash -> [source polygon, rounded polygons, last frame used]
+func _rounded(poly: PackedVector2Array) -> Array:
+	if C.ZONE_CORNER_RADIUS <= 0.0:
+		return [poly]
+	var h := poly.hash()
+	var e = _round_cache.get(h)
+	if e == null or e[0] != poly:
+		e = [poly, Rounding.close_corners(poly, C.ZONE_CORNER_RADIUS), 0]
+		_round_cache[h] = e
+	e[2] = Engine.get_process_frames()
+	if _round_cache.size() > 256:
+		var now := Engine.get_process_frames()
+		for k in _round_cache.keys():
+			if now - _round_cache[k][2] > 300:
+				_round_cache.erase(k)
+	return e[1]
+
 func _draw() -> void:
 	if sim == null:
 		return
@@ -321,21 +339,22 @@ func _draw() -> void:
 	for p in sim.players:
 		var ci: int = p.id % ZONE_COLORS.size()
 		var zt := _tex_zone(p)
-		for poly in p.zone.polys:
-			var pp := _poly(poly)
-			if not _visible(pp):
+		for poly0 in p.zone.polys:
+			if not _visible(_poly(poly0)):
 				continue
-			var side := PackedVector2Array()
-			for v in pp:
-				side.append(v + Vector2(0, 14))
-			draw_colored_polygon(side, pcolor(p.id).darkened(0.38))
-			var uv := PackedVector2Array()
-			for v in pp:
-				uv.append(v / 512.0)          # 1 texture px = 1 viewport px (golden sprinkle size)
-			draw_colored_polygon(pp, Color.WHITE if zt != null else pcolor(p.id), uv, zt)
-			var ring := pp.duplicate()
-			ring.append(pp[0])
-			draw_polyline(ring, Color(1, 1, 1, 0.35), 3.0)
+			for poly in _rounded(poly0):
+				var pp := _poly(poly)
+				var side := PackedVector2Array()
+				for v in pp:
+					side.append(v + Vector2(0, 14))
+				draw_colored_polygon(side, pcolor(p.id).darkened(0.38))
+				var uv := PackedVector2Array()
+				for v in pp:
+					uv.append(v / 512.0)          # 1 texture px = 1 viewport px (golden sprinkle size)
+				draw_colored_polygon(pp, Color.WHITE if zt != null else pcolor(p.id), uv, zt)
+				var ring := pp.duplicate()
+				ring.append(pp[0])
+				draw_polyline(ring, Color(1, 1, 1, 0.35), 3.0)
 	_capture_cover()
 	for p in sim.players:
 		if p.trail.size() >= 1:

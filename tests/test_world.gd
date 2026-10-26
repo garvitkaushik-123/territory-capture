@@ -119,3 +119,20 @@ func test_smoothing_keeps_thin_shapes() -> void:
 	for p in sm:
 		hi = hi.max(p)
 	ok(hi.x > 38.0, "a thin polygon keeps its length (nothing deleted)")
+
+func test_closing_rounds_a_concave_corner_and_keeps_thin_strips() -> void:
+	var l_shape := PackedVector2Array([Vector2(0, 0), Vector2(10, 0), Vector2(10, 4), Vector2(4, 4), Vector2(4, 10), Vector2(0, 10)])
+	var r := Rounding.close_corners(l_shape, 1.0)
+	eq(r.size(), 1, "an L shape stays one polygon")
+	var raw_area := Arena._polygon_area(l_shape)
+	var gained: float = Arena._polygon_area(r[0]) - raw_area
+	ok(gained > 0.05 and gained < 0.3, "the concave corner fills by about r^2 * (1 - pi/4) = 0.21 (got %f)" % gained)
+	ok(not Geometry2D.is_point_in_polygon(Vector2(4.1, 4.1), l_shape), "sanity: the notch is empty before")
+	ok(Geometry2D.is_point_in_polygon(Vector2(4.1, 4.1), r[0]), "the notch is rounded off after")
+	ok(Geometry2D.is_point_in_polygon(Vector2(8, 2), r[0]) and Geometry2D.is_point_in_polygon(Vector2(2, 8), r[0]), "the arms are kept")
+	var strip := PackedVector2Array([Vector2(0, 0), Vector2(12, 0), Vector2(12, 0.9), Vector2(0, 0.9)])
+	var rs := Rounding.close_corners(strip, 0.5)
+	eq(rs.size(), 1, "a thin strip survives")
+	near(Arena._polygon_area(rs[0]), 10.8, 0.1, "a thin strip keeps its area")
+	eq(Rounding.close_corners(l_shape, 1.0), r, "closing is deterministic")
+	eq(Rounding.close_corners(l_shape, 0.0), [l_shape], "radius 0 is a no-op")
