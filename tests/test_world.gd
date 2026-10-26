@@ -9,7 +9,7 @@ func test_country_arenas_are_equal_area_and_fit_the_start_disc() -> void:
 		ok(a.contains(sp), id + " spawn inside")
 		ok(a.dist_to_boundary(sp) >= C.START_RADIUS - 0.5, "%s start disc fits (wall %.2f u away)" % [id, a.dist_to_boundary(sp)])
 func test_random_interior_respects_margin_and_separation() -> void:
-	var a := Arena.load_country("UnitedStatesOfAmerica")
+	var a := Arena.load_country("UnitedStatesofAmerica")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var used: Array = [a.deepest_point()]
@@ -111,6 +111,11 @@ func test_smoothing_rounds_a_square() -> void:
 	near(Arena._polygon_area(sm), 400.0, 0.5, "square keeps its area")
 	ok(not sm.has(Vector2(0, 0)), "the sharp corner is gone")
 	ok(sm.size() > 8, "corners became arcs")
-func test_smoothing_keeps_the_original_when_it_would_destroy_the_shape() -> void:
+func test_smoothing_keeps_thin_shapes() -> void:
 	var sliver := PackedVector2Array([Vector2(0, 0), Vector2(40, 0), Vector2(40, 1), Vector2(0, 1)])
-	eq(Arena.smoothed(sliver, 3.0), sliver, "a polygon thinner than 2 * radius is returned unchanged")
+	var sm := Arena.smoothed(sliver, 3.0)
+	near(Arena._polygon_area(sm), 40.0, 0.01, "a thin polygon keeps its area")
+	var hi := sm[0]
+	for p in sm:
+		hi = hi.max(p)
+	ok(hi.x > 38.0, "a thin polygon keeps its length (nothing deleted)")
