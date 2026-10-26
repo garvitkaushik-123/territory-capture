@@ -10,10 +10,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# a newer merge supersedes a build still in flight
+# builds for one branch run one at a time
 concurrency:
   group: android-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false       # every merge gets its own APK; do not cancel an older merge's build
 
 permissions:
   contents: write    # create the GitHub release
@@ -21,11 +21,10 @@ permissions:
 env:
   GODOT_VERSION: "4.7.0"                    # keep in step with config/features in project.godot
   EXPORT_PRESET: "Android"                  # preset name in export_presets.cfg
-  # Android toolchain Godot's exporter validates. Bump together with GODOT_VERSION (see Godot docs: "Exporting for Android").
-  ANDROID_PLATFORM: "android-35"
-  ANDROID_BUILD_TOOLS: "35.0.1"
-  ANDROID_NDK: "28.1.13356709"
-  ANDROID_CMAKE: "3.10.2.4988404"
+  # Android toolchain per Godot docs ("Exporting for Android"). Both are preinstalled on ubuntu-latest, so the install
+  # step is a no-op there; NDK/CMake are only needed for Gradle builds (export_presets.cfg: use_gradle_build=false).
+  ANDROID_PLATFORM: "android-36"
+  ANDROID_BUILD_TOOLS: "36.1.0"
 
 jobs:
   build:
@@ -41,12 +40,16 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
-
       - name: Install Android SDK packages
+        # ubuntu-latest ships the Android SDK (ANDROID_HOME) with cmdline-tools; no setup action needed.
         run: |
-          sdkmanager --install "platform-tools" "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" \
-            "ndk;${ANDROID_NDK}" "cmake;${ANDROID_CMAKE}" > /dev/null
+          SDKMANAGER="$(ls -d "${ANDROID_HOME}"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" > /dev/null
+          # fail here, with a clear message, instead of deep inside the Godot exporter
+          test -x "${ANDROID_HOME}/platform-tools/adb"
+          test -x "${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS}/apksigner"
+          test -d "${ANDROID_HOME}/platforms/${ANDROID_PLATFORM}"
 
       - uses: chickensoft-games/setup-godot@v2
         with:
@@ -54,10 +57,20 @@ jobs:
           use-dotnet: false
           include-templates: true
 
+      - name: Toolchain versions
+        run: |
+          godot --version
+          java -version
+          echo "JAVA_HOME=${JAVA_HOME} ANDROID_HOME=${ANDROID_HOME}"
+          find "$HOME/.local/share/godot/export_templates" -name 'android_*.apk' 2>/dev/null | grep -q . \
+            || echo "::warning::no android export templates found under ~/.local/share/godot/export_templates"
+
       - name: Import assets
+        timeout-minutes: 10
         run: godot --headless --import
 
       - name: Run tests
+        timeout-minutes: 10
         run: godot --headless -s tests/run_tests.gd
 
       - name: Point Godot at the Android SDK / JDK
@@ -93,11 +106,17 @@ jobs:
 
       - name: Restore release keystore
         if: env.HAS_RELEASE_KEY == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.keystore"
-          echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          {
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$RUNNER_TEMP/release.keystore"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$KEY_ALIAS"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$KEYSTORE_PASSWORD"
+          } >> "$GITHUB_ENV"
 
       - name: Export release APK
         if: env.HAS_RELEASE_KEY == 'true'
@@ -114,7 +133,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" dist/*.apk \
-            --target "${{ github.sha }}" --prerelease \
+          TAG="build-${{ github.run_number }}"
+          # idempotent: a re-run of the same run number replaces the files instead of failing on the existing tag
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" \
+            --target "$GITHUB_SHA" --prerelease \
             --title "Build ${{ github.run_number }} (${GITHUB_SHA::7})" \
-            --notes "Automated Android build of ${{ github.sha }} from main."
+            --notes "Automated Android build of $GITHUB_SHA from main."
+          gh release upload "$TAG" dist/*.apk --clobber
