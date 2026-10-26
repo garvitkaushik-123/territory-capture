@@ -1,4 +1,5 @@
-# Builds the Android APK on every merge to main (push to main) and publishes it.
+# Builds the Android APK on every merge to main (push to main) and publishes it. Pull requests run the same build
+# (tests + debug APK artifact) without publishing a release.
 #   - always: debug-signed APK  (installs on any device, for testers)
 #   - when the ANDROID_KEYSTORE_* secrets exist: release-signed APK as well
 # Outputs: a workflow artifact (90 days) and a GitHub pre-release "build-<run number>" (permanent download link).
@@ -7,6 +8,8 @@ name: Android build
 
 on:
   push:
+    branches: [main]
+  pull_request:          # tests + a debug APK artifact before merging; nothing is released from a PR
     branches: [main]
   workflow_dispatch:
 
@@ -130,6 +133,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub pre-release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
