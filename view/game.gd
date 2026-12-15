@@ -31,6 +31,7 @@ var _caps: Array = []        # capture animations: {poly: PackedVector2Array (wo
 var bot_skin := {}          # bot player id -> skin name (own zone texture and head)
 var _bands: Array = []      # [mesh in world units, colour] outside the arena, outermost first (triangulated once, not every frame)
 var _arena_mesh: ArrayMesh
+var _alpha := 1.0          # how far the screen is between the previous and the current sim tick (0..1): positions are drawn interpolated, so 30 Hz sim steps look smooth on a 60 Hz screen
 var force_end := ""        # dev: --end-demo / --revive-demo kill the player at tick 60 for screenshots
 
 func _ready() -> void:
@@ -99,6 +100,12 @@ func _new_match() -> void:
 func w2s(v: Vector2) -> Vector2:
 	return Vector2(v.x, -v.y) * S
 
+# where to draw a player this frame: between its last two sim positions (render interpolation)
+func _dpos(p: Player) -> Vector2:
+	if not p.alive or not p.started:
+		return p.pos
+	return p.prev_pos.lerp(p.pos, _alpha)
+
 func _process(delta: float) -> void:
 	_t += delta
 	var ez := clampf((_t - _start_t) / 0.8, 0.0, 1.0)
@@ -109,6 +116,7 @@ func _process(delta: float) -> void:
 		acc -= C.DT
 		if demo and shot_dir != "" and sim.tick in shots:
 			_shoot(sim.tick)
+	_alpha = 1.0 if (sim.match_over or sim.awaiting_revive) else clampf(acc / C.DT, 0.0, 1.0)
 	if force_end != "" and sim.tick == 60 and not sim.match_over and not sim.awaiting_revive:
 		sim.kill(sim.players[0], 1)
 		if force_end == "--end-demo":
@@ -150,7 +158,7 @@ func _process(delta: float) -> void:
 		Save.add_match(country, sim.result().percent, sim.players[0].kills, revives_used)         # progress adds the percent shown on the board (incl. the +0.5 %): original 15 % -> 16 % after a 0.68 % match
 	_edge_sound()
 	_end_sounds()
-	cam.position = w2s(sim.players[0].pos)
+	cam.position = w2s(_dpos(sim.players[0]))
 	queue_redraw()
 	hud.queue_redraw()
 
@@ -215,16 +223,7 @@ func _make_bands() -> void:
 
 # a filled polygon as a mesh, so it is triangulated once instead of on every draw_colored_polygon call
 static func _mesh(poly: PackedVector2Array) -> ArrayMesh:
-	var idx := Geometry2D.triangulate_polygon(poly)
-	if idx.size() < 3:
-		return null
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = poly
-	arr[Mesh.ARRAY_INDEX] = idx
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	return m
+	return UI.poly_mesh(poly)
 
 # colour of a player: pink for the human, the average zone-texture colour of the bot's skin
 func pcolor(pid: int) -> Color:
@@ -260,7 +259,9 @@ func _capture_cover() -> void:
 	for cp in _caps:
 		if _t - cp.t0 >= 0.7:
 			continue
-		var pp := _poly(cp.poly)
+		var pp := _cap_poly(cp)
+		if pp.is_empty():
+			continue
 		var circ := PackedVector2Array()
 		var sc := w2s(cp.c)
 		var rr := _reveal_r(cp)
@@ -270,6 +271,13 @@ func _capture_cover() -> void:
 			if not Geometry2D.is_polygon_clockwise(piece) and Geometry2D.triangulate_polygon(piece).size() >= 3:
 				draw_colored_polygon(piece, MINT)
 
+# screen polygon of a capture animation, converted and checked once (empty when it cannot be drawn)
+func _cap_poly(cp: Dictionary) -> PackedVector2Array:
+	if not cp.has("pp"):
+		var pp := _poly(cp.poly)
+		cp["pp"] = pp if Geometry2D.triangulate_polygon(pp).size() >= 3 else PackedVector2Array()
+	return cp["pp"]
+
 func _capture_fx() -> void:
 	var keep: Array = []
 	for cp in _caps:
@@ -277,8 +285,8 @@ func _capture_fx() -> void:
 		if a >= 1.0:
 			continue
 		keep.append(cp)
-		var pp := _poly(cp.poly)
-		if Geometry2D.triangulate_polygon(pp).size() < 3:
+		var pp := _cap_poly(cp)
+		if pp.is_empty():
 			continue
 		var flash := clampf(1.0 - a * 1.6, 0.0, 1.0)
 		var circ := PackedVector2Array()
@@ -304,7 +312,7 @@ func _capture_fx() -> void:
 	_caps = keep
 
 func _speed_lines(p: Player) -> void:
-	var c := w2s(p.pos)
+	var c := w2s(_dpos(p))
 	var dir := Vector2(cos(p.heading), -sin(p.heading))
 	var perp := Vector2(-dir.y, dir.x)
 	for k in [-1, 0, 1]:
@@ -325,23 +333,53 @@ func _visible(pp: PackedVector2Array) -> bool:
 	var half := Vector2(540, 1212) / maxf(cam.zoom.x, 0.1) * 1.3
 	return Rect2(lo, hi - lo).intersects(Rect2(cam.position - half, half * 2.0))
 
-# rounded outlines of the drawn zone polygons, cached by polygon content so the offsets only run when a zone changes
-var _round_cache := {}      # polygon hash -> [source polygon, rounded polygons, last frame used]
-func _rounded(poly: PackedVector2Array) -> Array:
-	if C.ZONE_CORNER_RADIUS <= 0.0:
-		return [poly]
-	var h := hash(poly)
-	var e = _round_cache.get(h)
-	if e == null or e[0] != poly:
-		e = [poly, Rounding.close_corners(poly, C.ZONE_CORNER_RADIUS), 0]
-		_round_cache[h] = e
-	e[2] = Engine.get_process_frames()
-	if _round_cache.size() > 256:
-		var now := Engine.get_process_frames()
-		for k in _round_cache.keys():
-			if now - _round_cache[k][2] > 300:
-				_round_cache.erase(k)
-	return e[1]
+# Everything needed to draw one zone polygon, cached by polygon content so it is only rebuilt when that zone changes:
+# bounding box (screen px) at once, and on first sight the rounded outline (Rounding) as screen-space meshes (triangulated
+# once, not on every frame) with its outline ring.
+var _zone_cache := {}      # polygon hash -> {src, rect (screen px), parts: null or [[mesh with UVs, ring]], frame}
+func _zone_entry(poly0: PackedVector2Array) -> Dictionary:
+	if poly0.size() < 3:
+		return {}
+	var h := hash(poly0)
+	var e = _zone_cache.get(h)
+	if e == null or e.src != poly0:
+		var pp0 := _poly(poly0)
+		var lo := pp0[0]
+		var hi := pp0[0]
+		for v in pp0:
+			lo = lo.min(v)
+			hi = hi.max(v)
+		e = {"src": poly0, "rect": Rect2(lo, hi - lo).grow(20.0), "parts": null, "frame": 0}
+		_zone_cache[h] = e
+	e.frame = Engine.get_process_frames()
+	return e
+
+func _zone_parts(e: Dictionary) -> Array:
+	if e.parts == null:
+		var parts: Array = []
+		var rounded: Array = Rounding.close_corners(e.src, C.ZONE_CORNER_RADIUS) if C.ZONE_CORNER_RADIUS > 0.0 else [e.src]
+		for poly in rounded:
+			var pp := _poly(poly)
+			var uv := PackedVector2Array()
+			for v in pp:
+				uv.append(v / 512.0)          # 1 texture px = 1 viewport px (golden sprinkle size)
+			var m := UI.poly_mesh(pp, uv)
+			if m == null:
+				continue
+			var ring := pp.duplicate()
+			ring.append(pp[0])
+			parts.append([m, ring])
+		e.parts = parts
+	return e.parts
+
+# drops cache entries of zones that have not been drawn for a while (changed or gone); runs every few seconds, not per lookup
+func _trim_zone_cache() -> void:
+	var now := Engine.get_process_frames()
+	if now % 120 != 0:
+		return
+	for k in _zone_cache.keys():
+		if now - _zone_cache[k].frame > 120:
+			_zone_cache.erase(k)
 
 func _draw() -> void:
 	if sim == null:
@@ -355,30 +393,37 @@ func _draw() -> void:
 		draw_mesh(bd[0], null, w2s_xf, bd[1])
 	if _arena_mesh != null:
 		draw_mesh(_arena_mesh, null, w2s_xf, MINT)
+	var half := Vector2(540, 1212) / maxf(cam.zoom.x, 0.1) * 1.3
+	var view := Rect2(cam.position - half, half * 2.0)
+	var side_xf := Transform2D(0.0, Vector2(0, 14))          # the darker "side" of a zone: the same mesh drawn 14 px lower
 	for p in sim.players:
-		var ci: int = p.id % ZONE_COLORS.size()
+		if p.zone.polys.is_empty():
+			continue
 		var zt := _tex_zone(p)
+		var col := pcolor(p.id)
+		var side_col := col.darkened(0.38)
+		var top_col := Color.WHITE if zt != null else col
 		for poly0 in p.zone.polys:
-			if not _visible(_poly(poly0)):
+			var e := _zone_entry(poly0)
+			if e.is_empty():
 				continue
-			for poly in _rounded(poly0):
-				var pp := _poly(poly)
-				var side := PackedVector2Array()
-				for v in pp:
-					side.append(v + Vector2(0, 14))
-				draw_colored_polygon(side, pcolor(p.id).darkened(0.38))
-				var uv := PackedVector2Array()
-				for v in pp:
-					uv.append(v / 512.0)          # 1 texture px = 1 viewport px (golden sprinkle size)
-				draw_colored_polygon(pp, Color.WHITE if zt != null else pcolor(p.id), uv, zt)
-				var ring := pp.duplicate()
-				ring.append(pp[0])
-				draw_polyline(ring, Color(1, 1, 1, 0.35), 3.0)
+			var r: Rect2 = e.rect
+			if not r.intersects(view):
+				continue
+			for part in _zone_parts(e):
+				draw_mesh(part[0], null, side_xf, side_col)
+				draw_mesh(part[0], zt, Transform2D.IDENTITY, top_col)
+				draw_polyline(part[1], Color(1, 1, 1, 0.35), 3.0)
+	_trim_zone_cache()
 	_capture_cover()
 	for p in sim.players:
 		if p.trail.size() >= 1:
 			var pts := _poly(p.trail)
-			pts.append(w2s(p.pos))
+			var head := w2s(_dpos(p))
+			if p.trail[p.trail.size() - 1] == p.pos:
+				pts[pts.size() - 1] = head          # the newest trail point is the head itself: follow the interpolated head
+			else:
+				pts.append(head)
 			if pts.size() >= 2 and _visible(pts):
 				draw_polyline(pts, pcolor(p.id).lightened(0.55), C.TRAIL_HALF_WIDTH * 2.0 * S, true)
 				draw_polyline(pts, pcolor(p.id).darkened(0.1), 3.0, true)
@@ -388,7 +433,7 @@ func _draw() -> void:
 	for p in sim.players:
 		if not p.alive:
 			continue
-		var c := w2s(p.pos)
+		var c := w2s(_dpos(p))
 		draw_set_transform(c + Vector2(0, 30), 0.0, Vector2(1.0, 0.35))
 		draw_circle(Vector2.ZERO, 38, Color(0, 0, 0.2, 0.18))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

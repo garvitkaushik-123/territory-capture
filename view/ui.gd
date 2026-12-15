@@ -30,5 +30,22 @@ static func bar_style(name: String, tint := Color.WHITE) -> StyleBoxTexture:
 	s.texture_margin_bottom = 10
 	return s
 
+# a filled polygon as a mesh (optionally with UVs), so it is triangulated once instead of on every draw_colored_polygon call; null when it cannot be triangulated
+static func poly_mesh(poly: PackedVector2Array, uv := PackedVector2Array()) -> ArrayMesh:
+	if poly.size() < 3:
+		return null
+	var idx := Geometry2D.triangulate_polygon(poly)
+	if idx.size() < 3:
+		return null
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = poly
+	if uv.size() == poly.size():
+		arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
 static func fraction_rect(r: Rect2, f: float) -> Rect2:
 	return Rect2(r.position, Vector2(maxf(r.size.y, r.size.x * clampf(f, 0.0, 1.0)), r.size.y))

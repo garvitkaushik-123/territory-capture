@@ -15,7 +15,7 @@ static func step(p: Player, arena: Arena) -> void:
 	p.heading = turn_toward(p.heading, p.target, C.TURN_RATE * p.turn_mult * C.DT)
 	var np := p.pos + Vector2.from_angle(p.heading) * (p.speed * C.DT)
 	if arena != null and not arena.contains(np):
-		var c := arena.closest_point(np)
+		var c := arena.near_closest_point(np)        # np is one step (<0.5 u) outside the wall: only the nearby edges matter
 		var inward := (p.pos - c)
 		np = c + (inward.normalized() * C.EDGE_EPS if inward.length_squared() > 1e-12 else Vector2.ZERO)
 	p.pos = np

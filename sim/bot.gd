@@ -132,14 +132,22 @@ func _plan_excursion(sim: Sim, p: Player) -> void:
 
 # a zone vertex among the few nearest to the bot (excursions start close to where the bot is)
 func _boundary_point(p: Player) -> Vector2:
-	var cand: Array = []
+	var cand: Array = []            # the up to 6 nearest vertices, nearest first (kept while scanning: no copy and sort of every vertex)
+	var dist: Array = []
 	for poly in p.zone.polys:
 		for v in poly:
-			cand.append(v)
+			var d: float = v.distance_squared_to(p.pos)
+			if cand.size() == 6 and d >= dist[5]:
+				continue
+			var at := dist.bsearch(d, false)
+			dist.insert(at, d)
+			cand.insert(at, v)
+			if cand.size() > 6:
+				dist.pop_back()
+				cand.pop_back()
 	if cand.is_empty():
 		return p.pos
-	cand.sort_custom(func(a, b): return a.distance_squared_to(p.pos) < b.distance_squared_to(p.pos))
-	return cand[rng.randi() % mini(cand.size(), 6)]
+	return cand[rng.randi() % cand.size()]
 
 func _inside_arena(sim: Sim, pt: Vector2) -> bool:
 	return sim.arena == null or (sim.arena.contains(pt) and sim.arena.near_dist(pt) >= WALL_CLEARANCE)
@@ -161,6 +169,9 @@ func pick_chase(sim: Sim, p: Player):
 # is heading `ang` free of the bot's own trail and the wall for LOOK units?
 func is_safe(sim: Sim, p: Player, ang: float) -> bool:
 	var dir := Vector2.from_angle(ang)
+	var own := PackedVector2Array()          # own trail minus the newest points, built once (not once per probe)
+	if p.trail.size() >= 2:
+		own = p.trail.slice(0, maxi(0, p.trail.size() - C.SELF_SKIP_POINTS))
 	for k in [1.0, 2.0, LOOK]:
 		var pr: Vector2 = p.pos + dir * k
 		if sim.arena != null and (not sim.arena.contains(pr) or sim.arena.near_dist(pr) < WALL_CLEARANCE * 0.6):
@@ -171,10 +182,8 @@ func is_safe(sim: Sim, p: Player, ang: float) -> bool:
 				if q != p and q.alive and q.trail.size() >= 2 and q.pos.distance_squared_to(pr) < 900.0:
 					if Combat._min_dist_to_polyline(pr, q.trail) < CLEARANCE:
 						return false
-		if p.trail.size() >= 2:
-			var pts: PackedVector2Array = p.trail.slice(0, maxi(0, p.trail.size() - C.SELF_SKIP_POINTS))
-			if pts.size() >= 2 and Combat._min_dist_to_polyline(pr, pts) < CLEARANCE:
-				return false
+		if own.size() >= 2 and Combat._min_dist_to_polyline(pr, own) < CLEARANCE:
+			return false
 	return true
 
 func _steer(sim: Sim, p: Player, want: float) -> float:

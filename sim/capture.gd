@@ -19,6 +19,7 @@ static func step(p: Player, arena: Arena) -> float:
 		p.zone.absorb(Trail.strip(p.trail))
 		if arena != null:
 			p.zone.clip_to(arena.points)
+		p.zone.simplify(C.ZONE_SIMPLIFY_TOL)        # each round-capped trail strip adds dozens of near-collinear vertices; without this zones grow to thousands
 		gain = p.zone.area() - before
 		p.trail = PackedVector2Array()
 	p.was_inside = inside

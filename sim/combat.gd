@@ -16,17 +16,32 @@ static func _min_dist_to_polyline(pt: Vector2, pts: PackedVector2Array) -> float
 
 static func _trail_hits(sim: Sim) -> void:
 	var victims := {}                      # victim id -> killer id (first hit wins)
+	# every possible victim once per tick (not once per hitter): its trail + head as one polyline and that polyline's bounding box
+	var targets: Array = []
+	for v in sim.players:
+		if not v.alive or v.trail.size() < 2 or sim.tick < v.invuln_until:
+			continue
+		if v.zone.contains(v.pos):
+			continue                                   # inside own zone: protected
+		var all := v.trail.duplicate()
+		all.append(v.pos)
+		var lo := all[0]
+		var hi := all[0]
+		for q in all:
+			lo = lo.min(q)
+			hi = hi.max(q)
+		targets.append([v, all, Rect2(lo, hi - lo).grow(C.TRAIL_HIT_RADIUS + 0.001)])
 	for h in sim.players:
 		if not h.alive or not h.started:
 			continue
-		for v in sim.players:
-			if v == h or not v.alive or v.trail.size() < 2 or sim.tick < v.invuln_until:
+		for t in targets:
+			var v: Player = t[0]
+			if v == h or victims.has(v.id):
 				continue
-			if v.zone.contains(v.pos):
-				continue                                   # inside own zone: protected
-			var all := v.trail.duplicate()
-			all.append(v.pos)
-			if _min_dist_to_polyline(h.pos, all) <= C.TRAIL_HIT_RADIUS and not victims.has(v.id):
+			var box: Rect2 = t[2]
+			if not box.has_point(h.pos):
+				continue                                   # too far from the whole trail to touch it
+			if _min_dist_to_polyline(h.pos, t[1]) <= C.TRAIL_HIT_RADIUS:
 				victims[v.id] = h.id
 	# user rule: if the human and another player touch each other's trails in the same tick, the human survives
 	var hid: int = sim.human_id

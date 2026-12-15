@@ -53,7 +53,10 @@ func _draw() -> void:
 	_xp_bar(sim)
 	_minimap(sim)
 	_popup(sim)
-	var lb := sim.leaderboard()
+	if _lb_tick != sim.tick or _lb.is_empty():
+		_lb_tick = sim.tick          # the board only changes when the sim steps (30 Hz), not every drawn frame
+		_lb = sim.leaderboard()
+	var lb := _lb
 	var rows: Array = lb.slice(0, 3)
 	var mine: Dictionary = lb.filter(func(r): return r.pid == 0)[0]
 	var mine_extra: bool = mine.rank > 3
@@ -72,6 +75,13 @@ func _draw() -> void:
 		_label("No, thanks", Vector2(DECLINE_BTN.get_center().x - 150, DECLINE_BTN.get_center().y + 24), 62)
 		return
 var _res_data := {}
+var _lb_tick := -1
+var _lb: Array = []
+var _mini_arena: Arena               # arena and side the cached minimap outline below was built for
+var _mini_for_left := true
+var _mini_bounds := Rect2()
+var _mini_arena_mesh: ArrayMesh      # minimap arena, triangulated once (Russia's smoothed outline costs ~30 ms per triangulation)
+var _mini_ring := PackedVector2Array()
 var _mini_tick := -1
 var _mini_side := true
 var _mini_cache: Array = []
@@ -135,18 +145,30 @@ func _xp_bar(sim: Sim) -> void:
 	_label("%d%%" % int(pct), Vector2(r.position.x + 22, r.position.y + 44), 40)
 
 func _minimap(sim: Sim) -> void:
-	var pts := sim.arena.points
-	var bounds := Rect2(pts[0], Vector2.ZERO)
-	for p in pts:
-		bounds = bounds.expand(p)
+	if _mini_arena != sim.arena or _mini_for_left != game.minimap_left:
+		_mini_arena = sim.arena
+		_mini_for_left = game.minimap_left
+		var pts := sim.arena.points
+		_mini_bounds = Rect2(pts[0], Vector2.ZERO)
+		for p in pts:
+			_mini_bounds = _mini_bounds.expand(p)
+		var poly := PackedVector2Array()
+		for p in pts:
+			poly.append(mini_point(p, _mini_bounds, _mini()))
+		var simple := Zone._dp(poly, 0.5)          # half a minimap pixel: thousands of outline points become a few hundred
+		_mini_arena_mesh = UI.poly_mesh(simple)
+		if _mini_arena_mesh != null:
+			poly = simple
+		else:
+			_mini_arena_mesh = UI.poly_mesh(poly)          # the simplified outline crossed itself somewhere: use the full one
+		_mini_ring = poly.duplicate()
+		_mini_ring.append(poly[0])
+		_mini_tick = -1
+	var bounds := _mini_bounds
 	draw_rect(_mini().grow(8), Color(1, 1, 1, 0.35))
-	var poly := PackedVector2Array()
-	for p in pts:
-		poly.append(mini_point(p, bounds, _mini()))
-	draw_colored_polygon(poly, Color(1, 1, 1, 0.9))
-	var ring := poly.duplicate()
-	ring.append(poly[0])
-	draw_polyline(ring, Color("3a56b0"), 6.0)
+	if _mini_arena_mesh != null:
+		draw_mesh(_mini_arena_mesh, null, Transform2D.IDENTITY, Color(1, 1, 1, 0.9))
+	draw_polyline(_mini_ring, Color("3a56b0"), 6.0)
 	if _mini_tick < 0 or sim.tick - _mini_tick >= 10 or _mini_side != game.minimap_left:
 		_mini_tick = sim.tick
 		_mini_side = game.minimap_left
@@ -158,10 +180,11 @@ func _minimap(sim: Sim) -> void:
 				for v in zp:
 					mp.append(mini_point(v, bounds, _mini()))
 				if mp.size() >= 3:
-					_mini_cache.append([Zone._dp(mp, 1.0), Color(zc, 0.85)])        # simplified to the minimap's pixel scale
+					var m := UI.poly_mesh(Zone._dp(mp, 1.0))        # simplified to the minimap's pixel scale, triangulated once per refresh
+					if m != null:
+						_mini_cache.append([m, Color(zc, 0.85)])
 	for e in _mini_cache:
-		if Geometry2D.triangulate_polygon(e[0]).size() >= 3:
-			draw_colored_polygon(e[0], e[1])
+		draw_mesh(e[0], null, Transform2D.IDENTITY, e[1])
 	for p in sim.players:
 		if not p.alive:
 			continue
