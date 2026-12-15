@@ -125,8 +125,10 @@ func test_a9_camera_centred_on_player_golden_002() -> void:
 	g.sim.queue_input(0, 0, 0.0)
 	g._process(0.2)
 	var p: Player = g.sim.players[0]
-	near(g.cam.position.x, g.w2s(p.pos).x, 1e-6, "camera x follows player")
-	near(g.cam.position.y, g.w2s(p.pos).y, 1e-6, "camera y follows player")
+	# the camera follows the drawn (interpolated) head: between the last two sim positions, so at most one tick behind
+	near(g.cam.position.x, g.w2s(g._dpos(p)).x, 1e-6, "camera x follows the drawn player")
+	near(g.cam.position.y, g.w2s(g._dpos(p)).y, 1e-6, "camera y follows the drawn player")
+	ok(g.cam.position.distance_to(g.w2s(p.pos)) <= p.speed * C.DT * g.S + 1e-3, "camera at most one tick behind the sim position")
 	near(g.S, 60.0, 1e-9, "60 px per unit")
 	g.get_parent().remove_child(g)
 	g.free()
