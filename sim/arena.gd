@@ -174,6 +174,31 @@ func near_dist(p: Vector2) -> float:
 		best = minf(best, Geometry2D.get_closest_point_to_segment(p, points[i], points[(i + 1) % n]).distance_to(p))
 	return best
 
+# Closest boundary point, same answer as closest_point(p) but only scanning the edges near p when p is within NEAR_CAP of
+# the outline (the per-tick wall clamp of every player riding the edge); falls back to the full scan otherwise.
+func near_closest_point(p: Vector2) -> Vector2:
+	if _cells.is_empty():
+		_build_grid()
+	var gx := int(floor((p.x - _grid_lo.x) / _CELL))
+	var gy := int(floor((p.y - _grid_lo.y) / _CELL))
+	if gx < 0 or gy < 0 or gx >= _grid_w or gy >= _grid_h:
+		return closest_point(p)
+	var edges = _cells[gy * _grid_w + gx]
+	if edges == null:
+		return closest_point(p)
+	var n := points.size()
+	var best := p
+	var bd := INF
+	for i in edges:
+		var c := Geometry2D.get_closest_point_to_segment(p, points[i], points[(i + 1) % n])
+		var d := c.distance_squared_to(p)
+		if d < bd:
+			bd = d
+			best = c
+	if bd > NEAR_CAP * NEAR_CAP:
+		return closest_point(p)          # the true closest edge may not be listed in this cell
+	return best
+
 func _build_grid() -> void:
 	var lo := points[0]
 	var hi := points[0]

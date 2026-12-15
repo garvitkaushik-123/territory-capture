@@ -59,3 +59,32 @@ func test_start_of_match_cost() -> void:
 						polys += 1
 				var t_round := _ms() - t
 				note("%s corner=%.1f bots=%2d: setup %.0f ms | step avg %.2f max %.1f ms over %d ticks | rounding all %d zone polys once %.1f ms" % [id, corner, bots, t_setup, sum / n, worst, n, polys, t_round])
+
+# Diagnostics only: a minute of play with the game's bot setup; how big do zones get and what does a tick cost late in the match.
+func test_one_minute_of_play() -> void:
+	for id in ["Mexico", "Russia"]:
+		var s := Sim.new()
+		s.arena = Arena.load_country(id)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 9
+		s.add_player(s.arena.random_interior(rng, 6.0, [], 0.0))
+		Population.setup(s, rng, 9, C.BOT_START_COUNT)
+		s.enable_bot_respawn(C.BOT_MIN_ALIVE, 16)
+		var sum := 0.0
+		var worst := 0.0
+		var n := 0
+		for i in 60 * C.TICK_HZ:
+			var t := _ms()
+			s.step()
+			var d := _ms() - t
+			if i >= 50 * C.TICK_HZ:
+				sum += d
+				worst = maxf(worst, d)
+				n += 1
+		var verts := 0
+		var most := 0
+		for p in s.players:
+			for poly in p.zone.polys:
+				verts += poly.size()
+				most = maxi(most, poly.size())
+		note("%s after 60 s: %d players (alive or not), zone vertices total %d, largest polygon %d | step avg %.2f max %.1f ms over the last 10 s" % [id, s.players.size(), verts, most, sum / maxf(n, 1), worst])

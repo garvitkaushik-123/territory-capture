@@ -38,6 +38,7 @@ const ARENA_SMOOTH_MAX_AREA_CHANGE := 0.03   # safety net: smoothing that change
 const ARENA_CORNER_STEP_DEG := 30.0     # max turning angle per segment along a rounded corner
 const ARENA_CORNER_MIN_TURN_DEG := 6.0  # vertices turning less than this are already straight enough and are kept
 const ARENA_CORNER_MIN_FILLET := 0.3    # fillets shorter than this (units, ~18 px) are a single bevel instead of an arc; keeps the vertex count down on dense outlines
+const ZONE_SIMPLIFY_TOL := 0.02        # units (~1 px): zone outlines are simplified after every capture so their vertex count stays bounded (every per-tick test and every draw is linear in it)
 const ZONE_CORNER_RADIUS := 0.5         # drawn player zones: concave corners (where a capture joins the old edge) are rounded to this radius in units, ~30 px; 0 = off. View only, the simulation keeps the exact polygon
 const BOT_START_COUNT := 8              # bots at the start of a match (the original has 18; fewer keeps the sim and the draw light on phones)
 const BOT_MIN_ALIVE := 8                # replacements are queued whenever fewer bots than this are alive, so a long match never empties out

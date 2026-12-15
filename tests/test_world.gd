@@ -154,3 +154,15 @@ func test_near_dist_matches_the_exact_distance_up_to_the_cap() -> void:
 				bad += 1
 		eq(bad, 0, "%s: near_dist == min(dist_to_boundary, cap) at 400 random points" % id)
 
+
+func test_near_closest_point_matches_the_full_scan() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	for id in ["Mexico", "Albania", "Russia", "Alaska"]:
+		var a := Arena.load_country(id)
+		var bad := 0
+		for i in 300:
+			var q := a.points[rng.randi() % a.points.size()] + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, 6.0)
+			if a.near_closest_point(q).distance_to(a.closest_point(q)) > 1e-4:
+				bad += 1
+		eq(bad, 0, "%s: near_closest_point == closest_point at 300 points around the outline" % id)
